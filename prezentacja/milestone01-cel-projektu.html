@@ -1,0 +1,1220 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generowanie opisów ogłoszeń sprzedaży odzieży</title>
+<style>
+  :root {
+    --bg: #090b10;
+    --bg-elev: rgba(255, 255, 255, 0.035);
+    --bg-elev-2: rgba(255, 255, 255, 0.06);
+    --hairline: rgba(255, 255, 255, 0.09);
+    --hairline-strong: rgba(255, 255, 255, 0.16);
+    --ink: #f8fafc;
+    --ink-2: #cbd5e1;
+    --ink-muted: #94a3b8;
+    --ink-dim: #64748b;
+    --sky: #38bdf8;
+    --indigo: #818cf8;
+    --amber: #fbbf24;
+    --emerald: #34d399;
+    --rose: #fb7185;
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", Roboto, sans-serif;
+    --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #040508;
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .deck {
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .stage {
+    position: relative;
+    width: min(100vw, calc(100vh * 16 / 9));
+    aspect-ratio: 16 / 9;
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  /* Subtle living ambient glow — gives depth without noise */
+  .stage::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(60% 55% at 88% 8%, rgba(56, 189, 248, 0.14), transparent 65%),
+      radial-gradient(50% 50% at 12% 92%, rgba(129, 140, 248, 0.12), transparent 65%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* Subtle top progress hairline */
+  .progress-track {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.06);
+    z-index: 30;
+  }
+
+  .progress-bar {
+    height: 100%;
+    width: 16.666%;
+    background: linear-gradient(90deg, var(--indigo), var(--sky));
+    transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Slide base */
+  .slide {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    padding: clamp(32px, 4.4vw, 60px) clamp(38px, 5.2vw, 72px) clamp(54px, 6vw, 76px);
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(10px);
+    transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .slide.active {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0);
+    z-index: 5;
+  }
+
+  /* Slide header */
+  .s-head {
+    margin-bottom: clamp(18px, 2.4vw, 30px);
+  }
+
+  .eyebrow {
+    font-size: clamp(11px, 0.92vw, 13px);
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--sky);
+    margin-bottom: 6px;
+  }
+
+  .s-title {
+    font-size: clamp(24px, 2.6vw, 38px);
+    font-weight: 700;
+    line-height: 1.14;
+    letter-spacing: -0.025em;
+    color: var(--ink);
+  }
+
+  .s-body {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: clamp(16px, 2vw, 26px);
+    min-height: 0;
+  }
+
+  code {
+    font-family: var(--font-mono);
+    font-size: 0.86em;
+    color: #e2e8f0;
+    background: rgba(255, 255, 255, 0.08);
+    padding: 1px 6px;
+    border-radius: 5px;
+  }
+
+  /* ==================== SLIDE 1: HERO ==================== */
+  .hero-wrap {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding-top: clamp(8px, 1.5vw, 22px);
+  }
+
+  .hero-title {
+    font-size: clamp(32px, 3.85vw, 56px);
+    font-weight: 750;
+    line-height: 1.08;
+    letter-spacing: -0.032em;
+    max-width: 21ch;
+    background: linear-gradient(180deg, #ffffff 30%, #cbd5e1 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .hero-sub {
+    margin-top: clamp(12px, 1.5vw, 20px);
+    font-size: clamp(16px, 1.45vw, 21px);
+    line-height: 1.45;
+    color: var(--ink-2);
+    max-width: 56ch;
+  }
+
+  .hero-sub strong { color: #ffffff; font-weight: 600; }
+
+  .hero-team {
+    margin-top: clamp(10px, 1.2vw, 16px);
+    font-size: clamp(13px, 1.08vw, 15px);
+    color: var(--ink-muted);
+    letter-spacing: 0.01em;
+  }
+
+  .hero-team span { color: var(--ink); font-weight: 600; }
+
+  .flow-bar {
+    display: grid;
+    grid-template-columns: 1fr 24px 1fr 24px 1fr;
+    align-items: stretch;
+    gap: clamp(8px, 1vw, 14px);
+    padding-top: clamp(16px, 2vw, 26px);
+    border-top: 1px solid var(--hairline);
+  }
+
+  .flow-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .flow-num {
+    font-family: var(--font-mono);
+    font-size: clamp(11px, 0.9vw, 13px);
+    color: var(--sky);
+    font-weight: 600;
+  }
+
+  .flow-item h3 {
+    font-size: clamp(15px, 1.3vw, 19px);
+    font-weight: 650;
+    color: var(--ink);
+  }
+
+  .flow-item p {
+    font-size: clamp(13px, 1.1vw, 16px);
+    line-height: 1.42;
+    color: var(--ink-muted);
+  }
+
+  .flow-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-dim);
+    font-size: clamp(16px, 1.5vw, 22px);
+  }
+
+  /* ==================== SLIDE 2: SCHEMA ==================== */
+  .split-2 {
+    display: grid;
+    grid-template-columns: 1.35fr 0.95fr;
+    gap: clamp(20px, 2.8vw, 40px);
+    flex: 1;
+    min-height: 0;
+  }
+
+  .pane {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(12px, 1.4vw, 18px);
+  }
+
+  .pane-glass {
+    background: var(--bg-elev);
+    border: 1px solid var(--hairline);
+    border-radius: 14px;
+    padding: clamp(18px, 2.2vw, 28px);
+  }
+
+  .pane-amber {
+    background: linear-gradient(160deg, rgba(251, 191, 36, 0.08), rgba(251, 191, 36, 0.02));
+    border: 1px solid rgba(251, 191, 36, 0.25);
+    border-radius: 14px;
+    padding: clamp(18px, 2.2vw, 28px);
+  }
+
+  .pane-label {
+    font-size: clamp(12px, 1vw, 14px);
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--sky);
+  }
+
+  .pane-amber .pane-label { color: var(--amber); }
+
+  .field-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding-bottom: clamp(8px, 1vw, 12px);
+    border-bottom: 1px solid var(--hairline);
+  }
+
+  .field-group:last-child {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+
+  .fg-name {
+    font-size: clamp(13px, 1.08vw, 15.5px);
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .fg-desc {
+    font-size: clamp(13px, 1.08vw, 15.5px);
+    line-height: 1.45;
+    color: var(--ink-muted);
+  }
+
+  .user-field-list {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(10px, 1.3vw, 16px);
+    margin-top: 4px;
+  }
+
+  .uf-row {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+  }
+
+  .uf-key {
+    font-family: var(--font-mono);
+    font-size: clamp(13.5px, 1.15vw, 16px);
+    font-weight: 650;
+    color: var(--amber);
+    min-width: 72px;
+  }
+
+  .uf-val {
+    font-size: clamp(13.5px, 1.15vw, 16px);
+    line-height: 1.4;
+    color: var(--ink-2);
+  }
+
+  .output-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: clamp(13px, 1.5vw, 18px) clamp(18px, 2vw, 24px);
+    border-radius: 12px;
+    background: linear-gradient(90deg, rgba(52, 211, 153, 0.10), rgba(56, 189, 248, 0.06));
+    border: 1px solid rgba(52, 211, 153, 0.25);
+  }
+
+  .output-strip .tag {
+    font-size: clamp(11px, 0.92vw, 13px);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--emerald);
+    white-space: nowrap;
+  }
+
+  .output-strip p {
+    font-size: clamp(14px, 1.22vw, 17.5px);
+    color: var(--ink);
+    line-height: 1.35;
+    flex: 1;
+  }
+
+  /* ==================== SLIDE 3: EXAMPLE ==================== */
+  .s3-grid {
+    display: grid;
+    grid-template-columns: 1.04fr 34px 1fr;
+    align-items: stretch;
+    gap: clamp(10px, 1.2vw, 16px);
+    flex: 1;
+    min-height: 0;
+  }
+
+  .terminal {
+    background: #0d111a;
+    border: 1px solid var(--hairline-strong);
+    border-radius: 14px;
+    padding: clamp(12px, 1.5vw, 18px) clamp(16px, 1.8vw, 22px);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .panel-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--hairline);
+    font-size: clamp(11px, 0.9vw, 13px);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+
+  .legend {
+    display: inline-flex;
+    gap: 12px;
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 500;
+  }
+
+  .legend i {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 5px;
+    vertical-align: middle;
+  }
+
+  .json-view {
+    font-family: var(--font-mono);
+    font-size: clamp(11px, 0.94vw, 13.8px);
+    line-height: 1.36;
+    color: #94a3b8;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    flex: 1;
+  }
+
+  .jline {
+    display: block;
+    white-space: pre;
+    padding: 0.5px 6px;
+    margin: 0 -6px;
+    border-radius: 5px;
+    transition: background-color 0.14s ease, color 0.14s ease;
+  }
+
+  .jline[data-pair] { cursor: pointer; }
+  .jline .jk { color: var(--sky); }
+  .jline .jv { color: #e2e8f0; }
+  .jline.user-field .jk { color: var(--amber); }
+  .jline.hl { background: rgba(56, 189, 248, 0.18); }
+  .jline.user-field.hl { background: rgba(251, 191, 36, 0.18); }
+
+  .s3-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: clamp(20px, 2vw, 28px);
+    color: var(--sky);
+  }
+
+  .ad-preview {
+    background: linear-gradient(165deg, rgba(255,255,255,0.055), rgba(255,255,255,0.02));
+    border: 1px solid var(--hairline-strong);
+    border-radius: 14px;
+    padding: clamp(16px, 1.8vw, 24px);
+    display: flex;
+    flex-direction: column;
+    gap: clamp(12px, 1.5vw, 18px);
+  }
+
+  .ad-section-lbl {
+    font-size: clamp(10.5px, 0.85vw, 12px);
+    font-weight: 650;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    margin-bottom: 6px;
+  }
+
+  .ad-title {
+    font-size: clamp(17px, 1.6vw, 23px);
+    font-weight: 700;
+    line-height: 1.28;
+    color: #ffffff;
+  }
+
+  .ad-desc {
+    font-size: clamp(15px, 1.32vw, 19px);
+    line-height: 1.58;
+    color: var(--ink-2);
+  }
+
+  .span-ref {
+    border-bottom: 1.5px solid rgba(56, 189, 248, 0.45);
+    border-radius: 4px;
+    padding: 0 2px;
+    transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    cursor: pointer;
+  }
+
+  .span-ref.user-ref {
+    border-bottom-color: rgba(251, 191, 36, 0.55);
+  }
+
+  .span-ref.hl {
+    background: rgba(56, 189, 248, 0.22);
+    border-bottom-color: var(--sky);
+    color: #ffffff;
+  }
+
+  .span-ref.user-ref.hl {
+    background: rgba(251, 191, 36, 0.22);
+    border-bottom-color: var(--amber);
+    color: #ffffff;
+  }
+
+  .ad-footnote {
+    margin-top: auto;
+    padding-top: 10px;
+    border-top: 1px solid var(--hairline);
+    font-size: clamp(12px, 1vw, 14px);
+    color: var(--emerald);
+  }
+
+  /* ==================== SLIDE 4: BOUNDARIES ==================== */
+  .scope-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: clamp(20px, 2.8vw, 40px);
+    flex: 1;
+    min-height: 0;
+  }
+
+  .scope-col {
+    background: var(--bg-elev);
+    border: 1px solid var(--hairline);
+    border-radius: 14px;
+    padding: clamp(20px, 2.4vw, 30px);
+    display: flex;
+    flex-direction: column;
+    gap: clamp(12px, 1.4vw, 18px);
+  }
+
+  .scope-col.in-scope {
+    border-color: rgba(52, 211, 153, 0.26);
+    background: linear-gradient(170deg, rgba(52, 211, 153, 0.07), rgba(255,255,255,0.02));
+  }
+
+  .scope-col h3 {
+    font-size: clamp(14px, 1.18vw, 17px);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .scope-col.in-scope h3 { color: var(--emerald); }
+  .scope-col.out-scope h3 { color: var(--rose); }
+
+  ul.clean-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: clamp(10px, 1.3vw, 16px);
+  }
+
+  ul.clean-list li {
+    position: relative;
+    padding-left: 1.4em;
+    font-size: clamp(15px, 1.3vw, 19px);
+    line-height: 1.42;
+    color: var(--ink-2);
+  }
+
+  ul.clean-list li strong { color: #ffffff; font-weight: 600; }
+
+  ul.clean-list.checks li::before {
+    content: "✓";
+    position: absolute;
+    left: 0;
+    color: var(--emerald);
+    font-weight: 700;
+  }
+
+  ul.clean-list.crosses li::before {
+    content: "—";
+    position: absolute;
+    left: 0;
+    color: var(--rose);
+    font-weight: 700;
+  }
+
+  .future-bar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: clamp(13px, 1.5vw, 18px) clamp(18px, 2vw, 24px);
+    border-radius: 12px;
+    background: rgba(251, 191, 36, 0.07);
+    border: 1px solid rgba(251, 191, 36, 0.24);
+    font-size: clamp(13.5px, 1.18vw, 17px);
+    line-height: 1.4;
+    color: var(--ink-2);
+  }
+
+  .future-bar .f-tag {
+    font-size: clamp(11px, 0.9vw, 13px);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--amber);
+    white-space: nowrap;
+  }
+
+  /* ==================== SLIDE 5: DATA MATRIX ==================== */
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    flex: 1;
+  }
+
+  .data-table th {
+    text-align: left;
+    padding: 0 14px 12px 0;
+    font-size: clamp(11px, 0.92vw, 13px);
+    font-weight: 650;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    border-bottom: 1px solid var(--hairline-strong);
+  }
+
+  .data-table td {
+    padding: clamp(12px, 1.5vw, 18px) 16px clamp(12px, 1.5vw, 18px) 0;
+    border-bottom: 1px solid var(--hairline);
+    vertical-align: top;
+    font-size: clamp(14px, 1.18vw, 17px);
+    line-height: 1.4;
+    color: var(--ink-2);
+  }
+
+  .data-table tr:last-child td { border-bottom: none; }
+
+  .data-table td:first-child {
+    width: 27%;
+    font-weight: 650;
+    color: #ffffff;
+  }
+
+  .data-table td:nth-child(2) {
+    width: 25%;
+  }
+
+  .role-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: clamp(12px, 1vw, 14px);
+    font-weight: 650;
+    margin-bottom: 3px;
+  }
+
+  .role-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+
+  .role-sub {
+    display: block;
+    font-size: clamp(12.5px, 1.05vw, 15px);
+    color: var(--ink-muted);
+  }
+
+  .insight-line {
+    padding-top: clamp(10px, 1.2vw, 14px);
+    border-top: 1px solid var(--hairline-strong);
+    font-size: clamp(14px, 1.2vw, 17px);
+    line-height: 1.4;
+    color: var(--ink-2);
+  }
+
+  .insight-line strong { color: var(--amber); font-weight: 650; }
+
+  /* ==================== SLIDE 6: RISKS & NEXT ==================== */
+  .risk-cols {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: clamp(18px, 2.4vw, 34px);
+    flex: 1;
+    align-items: start;
+  }
+
+  .risk-col {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(8px, 1vw, 12px);
+    padding-top: 14px;
+    border-top: 2px solid var(--hairline-strong);
+  }
+
+  .risk-col.r-amber { border-top-color: var(--amber); }
+  .risk-col.r-sky { border-top-color: var(--sky); }
+  .risk-col.r-rose { border-top-color: var(--rose); }
+
+  .risk-num {
+    font-family: var(--font-mono);
+    font-size: clamp(11.5px, 0.95vw, 13px);
+    font-weight: 650;
+    color: var(--ink-dim);
+  }
+
+  .risk-col h3 {
+    font-size: clamp(16px, 1.4vw, 20px);
+    font-weight: 700;
+    color: #ffffff;
+    line-height: 1.22;
+  }
+
+  .risk-col p {
+    font-size: clamp(13.5px, 1.15vw, 16.5px);
+    line-height: 1.48;
+    color: var(--ink-2);
+  }
+
+  .risk-col p strong { color: #ffffff; font-weight: 600; }
+
+  .roadmap {
+    background: var(--bg-elev);
+    border: 1px solid var(--hairline);
+    border-radius: 14px;
+    padding: clamp(14px, 1.6vw, 20px) clamp(18px, 2.2vw, 26px);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .roadmap-head {
+    font-size: clamp(11px, 0.9vw, 13px);
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--sky);
+  }
+
+  .roadmap-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: clamp(14px, 2vw, 28px);
+  }
+
+  .rm-step {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-size: clamp(13.5px, 1.12vw, 16px);
+    line-height: 1.38;
+    color: var(--ink-2);
+  }
+
+  .rm-step strong { color: #ffffff; }
+  .rm-idx {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    color: var(--sky);
+    font-size: clamp(13px, 1.08vw, 15px);
+  }
+
+  /* ==================== FOOTER NAV ==================== */
+  .nav-bar {
+    position: absolute;
+    left: clamp(38px, 5.2vw, 72px);
+    right: clamp(38px, 5.2vw, 72px);
+    bottom: clamp(14px, 1.8vw, 22px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 25;
+  }
+
+  .dots {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .dot-btn {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    border: none;
+    background: rgba(255, 255, 255, 0.22);
+    cursor: pointer;
+    padding: 0;
+    transition: width 0.2s ease, background-color 0.2s ease;
+  }
+
+  .dot-btn.active {
+    width: 24px;
+    background: var(--sky);
+  }
+
+  .nav-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .counter {
+    font-family: var(--font-mono);
+    font-size: clamp(11.5px, 0.95vw, 13px);
+    color: var(--ink-muted);
+    min-width: 38px;
+    text-align: center;
+  }
+
+  .nav-btn {
+    appearance: none;
+    border: 1px solid var(--hairline-strong);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ink-2);
+    border-radius: 7px;
+    padding: 4px 10px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .nav-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: var(--sky);
+    color: #ffffff;
+  }
+
+  .nav-btn:disabled {
+    opacity: 0.28;
+    cursor: default;
+  }
+
+  /* Print / PDF */
+  @media print {
+    @page { size: 13.333in 7.5in; margin: 0; }
+    html, body { height: auto; overflow: visible; background: var(--bg); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .deck { display: block; width: auto; height: auto; }
+    .stage { width: 13.333in; height: auto; aspect-ratio: auto; overflow: visible; }
+    .progress-track, .nav-bar { display: none !important; }
+    .slide {
+      position: relative;
+      width: 13.333in;
+      height: 7.5in;
+      opacity: 1 !important;
+      pointer-events: auto !important;
+      transform: none !important;
+      background: var(--bg);
+      page-break-after: always;
+      break-after: page;
+    }
+    .slide:last-of-type { page-break-after: auto; break-after: auto; }
+  }
+</style>
+</head>
+<body>
+<div class="deck">
+  <main class="stage" aria-label="Prezentacja projektu">
+    <div class="progress-track"><div class="progress-bar" id="progressBar"></div></div>
+
+    <!-- SLAJD 1: Tytuł, kontekst i problem NLP -->
+    <section class="slide active" data-slide="1" aria-label="Slajd 1">
+      <div class="hero-wrap">
+        <div>
+          <h1 class="hero-title">Generowanie opisów ogłoszeń sprzedaży odzieży z danych strukturalnych</h1>
+          <p class="hero-sub">
+            Problem <strong>data-to-text po polsku</strong>: automatyczne tworzenie tytułu i opisu na Vinted lub OLX bez halucynacji — wyłącznie na podstawie znanych parametrów ubrania.
+          </p>
+          <p class="hero-team">Zespół: <span>Hubert</span> · <span>Mikołaj</span> · <span>Kacper</span></p>
+        </div>
+
+        <div class="flow-bar">
+          <div class="flow-item">
+            <span class="flow-num">01 / KONTEKST</span>
+            <h3>Katalog garderoby Stash</h3>
+            <p>Aplikacja z pracy inżynierskiej zna parametry ubrania, ale nie ma funkcji opisu ogłoszenia.</p>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">→</div>
+          <div class="flow-item">
+            <span class="flow-num">02 / SYTUACJA</span>
+            <h3>Sprzedaż na Vinted / OLX</h3>
+            <p>Użytkownik wybiera rzecz, dopisuje stan, wady i cenę — bez ręcznego przepisywania cech.</p>
+          </div>
+          <div class="flow-arrow" aria-hidden="true">→</div>
+          <div class="flow-item">
+            <span class="flow-num">03 / WYMAGANIE</span>
+            <h3>Zero halucynacji</h3>
+            <p>Błędny rozmiar, skład lub zawyżony stan w ogłoszeniu ma realne skutki dla kupującego.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLAJD 2: Schemat wejścia i wyjścia -->
+    <section class="slide" data-slide="2" aria-label="Slajd 2">
+      <header class="s-head">
+        <div class="eyebrow">Wejście i wyjście</div>
+        <h2 class="s-title">Dane ze schematu <code>wardrobeItems</code> i oczekiwany wynik</h2>
+      </header>
+
+      <div class="s-body">
+        <div class="split-2">
+          <div class="pane pane-glass">
+            <div class="pane-label">Już przechowywane w bazie Stasha</div>
+            <div class="field-group">
+              <div class="fg-name">Kategoria i typ</div>
+              <div class="fg-desc"><code>name</code>, <code>category</code> (8 kategorii: odzież, obuwie, torby, akcesoria), <code>subcategory</code></div>
+            </div>
+            <div class="field-group">
+              <div class="fg-name">Identyfikacja i metka</div>
+              <div class="fg-desc"><code>brand</code>, <code>model</code>, <code>colors</code>, <code>size</code>, <code>material</code></div>
+            </div>
+            <div class="field-group">
+              <div class="fg-name">Szczegółowe cechy (<code>traits</code>) i wycena</div>
+              <div class="fg-desc"><code>fit</code>, <code>warmth</code>, <code>style</code>, <code>pattern</code>, <code>length</code>, <code>sleeves</code>, <code>seasons</code>, <code>occasions</code>, <code>estimatedValue</code> (PLN)</div>
+            </div>
+          </div>
+
+          <div class="pane pane-amber">
+            <div class="pane-label">Dopytywane przy wystawianiu</div>
+            <div class="user-field-list">
+              <div class="uf-row">
+                <span class="uf-key">stan</span>
+                <span class="uf-val">np. nowy z metką, bardzo dobry, dobry</span>
+              </div>
+              <div class="uf-row">
+                <span class="uf-key">wady</span>
+                <span class="uf-val">opcjonalne ślady użytkowania lub defekty</span>
+              </div>
+              <div class="uf-row">
+                <span class="uf-key">cena</span>
+                <span class="uf-val">kwota w PLN (może bazować na <code>estimatedValue</code>)</span>
+              </div>
+            </div>
+            <p style="margin-top:auto; font-size: clamp(12.5px, 1.05vw, 14.5px); color: var(--ink-muted); line-height:1.45;">
+              Wartości słownikowe mapowane na język polski; marki i modele w oryginalnym brzmieniu.
+            </p>
+          </div>
+        </div>
+
+        <div class="output-strip">
+          <span class="tag">Wyjście (PL)</span>
+          <p>Zwięzły <strong>tytuł ogłoszenia</strong> oraz kilkuzdaniowy <strong>opis</strong>, wynikający wyłącznie z pól wejściowych.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLAJD 3: Przykład działania -->
+    <section class="slide" data-slide="3" aria-label="Slajd 3">
+      <header class="s-head">
+        <div class="eyebrow">Przykład działania</div>
+        <h2 class="s-title">Para wejście–wyjście (przykład ilustracyjny)</h2>
+      </header>
+
+      <div class="s-body">
+        <div class="s3-grid">
+          <div class="terminal">
+            <div class="panel-top">
+              <span>Wejście · JSON</span>
+              <span class="legend">
+                <span><i style="background:var(--sky)"></i>Stash</span>
+                <span><i style="background:var(--amber)"></i>użytkownik</span>
+              </span>
+            </div>
+            <div class="json-view">
+<span class="jline">{</span>
+<span class="jline" data-pair="model">  <span class="jk">"name"</span>: <span class="jv">"Nike Air Force 1 '07"</span>,</span>
+<span class="jline">  <span class="jk">"category"</span>: <span class="jv">"shoes"</span>,</span>
+<span class="jline" data-pair="subcat">  <span class="jk">"subcategory"</span>: <span class="jv">"sneakers"</span>,</span>
+<span class="jline" data-pair="model">  <span class="jk">"brand"</span>: <span class="jv">"Nike"</span>,</span>
+<span class="jline" data-pair="model">  <span class="jk">"model"</span>: <span class="jv">"Air Force 1 '07"</span>,</span>
+<span class="jline" data-pair="color">  <span class="jk">"colors"</span>: [<span class="jv">"biały"</span>],</span>
+<span class="jline" data-pair="size">  <span class="jk">"size"</span>: <span class="jv">"43"</span>,</span>
+<span class="jline" data-pair="material">  <span class="jk">"material"</span>: <span class="jv">"skóra"</span>,</span>
+<span class="jline">  <span class="jk">"traits"</span>: {</span>
+<span class="jline" data-pair="style">    <span class="jk">"style"</span>: <span class="jv">"streetwear"</span>,</span>
+<span class="jline" data-pair="pattern">    <span class="jk">"pattern"</span>: <span class="jv">"solid"</span>,</span>
+<span class="jline" data-pair="seasons">    <span class="jk">"seasons"</span>: [<span class="jv">"spring"</span>, <span class="jv">"autumn"</span>],</span>
+<span class="jline" data-pair="occasions">    <span class="jk">"occasions"</span>: [<span class="jv">"everyday"</span>]</span>
+<span class="jline">  },</span>
+<span class="jline">  <span class="jk">"estimatedValue"</span>: <span class="jv">280</span>,</span>
+<span class="jline user-field" data-pair="stan">  <span class="jk">"stan"</span>: <span class="jv">"bardzo dobry"</span>,</span>
+<span class="jline user-field" data-pair="wady">  <span class="jk">"wady"</span>: <span class="jv">"lekkie zagniecenia na czubkach"</span>,</span>
+<span class="jline user-field" data-pair="cena">  <span class="jk">"cena"</span>: <span class="jv">250</span></span>
+<span class="jline">}</span>
+            </div>
+          </div>
+
+          <div class="s3-arrow" aria-hidden="true">→</div>
+
+          <div class="ad-preview">
+            <div class="panel-top">
+              <span>Wyjście · Ogłoszenie (PL)</span>
+              <span style="text-transform:none; letter-spacing:0; font-weight:400;">najedź na pole lub frazę</span>
+            </div>
+            <div>
+              <div class="ad-section-lbl">Tytuł</div>
+              <div class="ad-title">
+                <span class="span-ref" data-pair="model">Nike Air Force 1 '07</span> <span class="span-ref" data-pair="color">białe</span>, <span class="span-ref" data-pair="size">rozmiar 43</span>
+              </div>
+            </div>
+            <div>
+              <div class="ad-section-lbl">Opis</div>
+              <p class="ad-desc">
+                Sprzedam <span class="span-ref" data-pair="color">białe</span> <span class="span-ref" data-pair="subcat">sneakersy</span> <span class="span-ref" data-pair="model">Nike Air Force 1 '07</span> w <span class="span-ref" data-pair="size">rozmiarze 43</span>, w <span class="span-ref" data-pair="style">stylu streetwear</span> — idealne <span class="span-ref" data-pair="occasions">na co dzień</span> na <span class="span-ref" data-pair="seasons">wiosnę i jesień</span>. Wykonane ze <span class="span-ref" data-pair="material">skóry</span>, <span class="span-ref" data-pair="pattern">gładkie</span>. Buty są w <span class="span-ref user-ref" data-pair="stan">bardzo dobrym stanie</span>, widoczne są jedynie <span class="span-ref user-ref" data-pair="wady">lekkie zagniecenia na czubkach</span>. <span class="span-ref user-ref" data-pair="cena">Cena: 250 zł</span>.
+              </p>
+            </div>
+            <div class="ad-footnote">
+              Przykład ilustracyjny (nie pochodzi z danych) · 100% faktów z JSON-a, zero dopowiedzeń.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLAJD 4: Granice projektu -->
+    <section class="slide" data-slide="4" aria-label="Slajd 4">
+      <header class="s-head">
+        <div class="eyebrow">Granice projektu</div>
+        <h2 class="s-title">Zakres MVP i świadome wyłączenia</h2>
+      </header>
+
+      <div class="s-body">
+        <div class="scope-grid">
+          <div class="scope-col in-scope">
+            <h3>W zakresie (MVP)</h3>
+            <ul class="clean-list checks">
+              <li>Generowanie <strong>tytułu i opisu</strong> wyłącznie z danych strukturalnych.</li>
+              <li><strong>Wyłącznie język polski</strong> (marki i modele w oryginale).</li>
+              <li>Kategorie Stasha: <strong>odzież, obuwie i akcesoria</strong>.</li>
+              <li>Porównanie podejść NLP (w tym <strong>fine-tuning</strong>) oraz ocena jakości i zgodności z danymi wejściowymi.</li>
+            </ul>
+          </div>
+
+          <div class="scope-col out-scope">
+            <h3>Poza zakresem MVP</h3>
+            <ul class="clean-list crosses">
+              <li><strong>Analiza zdjęć</strong> — rozpoznawanie rzeczy i metek realizuje już aplikacja Stash.</li>
+              <li><strong>Publikacja ogłoszeń</strong> i integracja z API Vinted / OLX.</li>
+              <li><strong>Wdrożenie produkcyjne</strong> w aplikacji mobilnej.</li>
+              <li><strong>Ocena autentyczności</strong> przedmiotów.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="future-bar">
+          <span class="f-tag">Kierunek po MVP</span>
+          <span><strong>Estymacja widełek cenowych</strong> — poza zakresem MVP (Stash już zbiera <code>estimatedValue</code>), potencjalne rozszerzenie po rozwiązaniu głównego zadania NLP.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLAJD 5: Strategia danych -->
+    <section class="slide" data-slide="5" aria-label="Slajd 5">
+      <header class="s-head">
+        <div class="eyebrow">Wstępne sprawdzenie danych</div>
+        <h2 class="s-title">Hybrydowa strategia pozyskania danych</h2>
+      </header>
+
+      <div class="s-body">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Źródło danych</th>
+              <th>Rola i skala</th>
+              <th>Przydatność i sprawdzone ograniczenia</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Korpus własny (Stash)</td>
+              <td>
+                <span class="role-line" style="color:var(--sky)"><i class="role-dot" style="background:var(--sky)"></i>Test / walidacja</span>
+                <span class="role-sub">~60 par (po ~20/osobę)</span>
+              </td>
+              <td>100% ludzki, PL, pełny schemat ze <code>stan</code> i <code>wady</code>. Zbyt mały na samodzielny fine-tuning.</td>
+            </tr>
+            <tr>
+              <td>Dane syntetyczne (LLM)</td>
+              <td>
+                <span class="role-line" style="color:var(--emerald)"><i class="role-dot" style="background:var(--emerald)"></i>Trening</span>
+                <span class="role-sub">Rekordy Stasha + warianty</span>
+              </td>
+              <td>Połączenie realnych rekordów Stasha z opisami LLM dla stanu i wad. <strong>Nigdy w zbiorze testowym.</strong></td>
+            </tr>
+            <tr>
+              <td>Web Data Commons (<code>.pl</code>)<br>+ <code>allegro/ConECT</code></td>
+              <td>
+                <span class="role-line" style="color:var(--emerald)"><i class="role-dot" style="background:var(--emerald)"></i>Trening / pomocnicze PL</span>
+                <span class="role-sub">Common Crawl · 11,4 tys.</span>
+              </td>
+              <td>Polskie oferty sklepowe (WDC) i realne tytuły <em>Moda</em> (ConECT). Brak <code>stan</code>/<code>wady</code>, szum HTML.</td>
+            </tr>
+            <tr>
+              <td>H&amp;M + Zalando (<code>feidegger</code>)</td>
+              <td>
+                <span class="role-line" style="color:var(--ink-muted)"><i class="role-dot" style="background:var(--ink-muted)"></i>Zapasowe EN / DE</span>
+                <span class="role-sub">105 tys. (EN) · 8,7 tys.×5 (DE)</span>
+              </td>
+              <td>Języki obce, styl katalogowy, brak rozmiaru, stanu i wad (FEIDEGGER: tylko sukienki, obraz → opis).</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="insight-line">
+          <strong>Kluczowa obserwacja:</strong> żaden otwarty zbiór nie zawiera stanu ani wad używanych ubrań — dlatego łączymy realne dane ze Stasha, trening syntetyczny z LLM i otwarte zasoby sklepowe.
+        </div>
+      </div>
+    </section>
+
+    <!-- SLAJD 6: Ryzyka, legalność i kolejne kroki -->
+    <section class="slide" data-slide="6" aria-label="Slajd 6">
+      <header class="s-head">
+        <div class="eyebrow">Ryzyka i plan działania</div>
+        <h2 class="s-title">Ryzyka, legalność danych i kolejne kroki</h2>
+      </header>
+
+      <div class="s-body">
+        <div class="risk-cols">
+          <div class="risk-col r-amber">
+            <span class="risk-num">01</span>
+            <h3>Bias danych z LLM</h3>
+            <p>Ryzyko powtarzalnego stylu lub halucynacji dużego modelu. <strong>Mitigacja:</strong> kontrola zgodności z JSON-em, 100% ludzki test i jawny opis wpływu LLM w raporcie.</p>
+          </div>
+          <div class="risk-col r-sky">
+            <span class="risk-num">02</span>
+            <h3>Szum w WDC (<code>.pl</code>)</h3>
+            <p>Filtrowanie Common Crawl może dać za mało czystych par. <strong>Plan awaryjny:</strong> zawężenie do 1–2 kategorii + <code>allegro/ConECT</code>, H&amp;M i rozbudowa korpusu własnego.</p>
+          </div>
+          <div class="risk-col r-rose">
+            <span class="risk-num">03</span>
+            <h3>Legalność i prywatność</h3>
+            <p>Respektujemy <code>vinted.pl/robots.txt</code> i anonimizujemy dane. <strong>Do konsultacji:</strong> czy dopuszczalny jest wyłącznie akademicki test porównawczy na próbce C2C (bez danych w repo)?</p>
+          </div>
+        </div>
+
+        <div class="roadmap">
+          <div class="roadmap-head">Kolejne kroki — Etap 02</div>
+          <div class="roadmap-row">
+            <div class="rm-step"><span class="rm-idx">01</span><div><strong>~60 par własnych</strong> — rekordy w schemacie Stasha + ręczne opisy testowe.</div></div>
+            <div class="rm-step"><span class="rm-idx">02</span><div><strong>Zbiór treningowy</strong> — rekordy Stasha + LLM oraz oczyszczone dane PL.</div></div>
+            <div class="rm-step"><span class="rm-idx">03</span><div><strong>Metody i metryki</strong> — min. 2 podejścia (w tym fine-tuning) i miary wierności.</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Minimal navigation bar -->
+    <footer class="nav-bar">
+      <div class="dots" id="dots" aria-label="Wybór slajdu"></div>
+      <div class="nav-right">
+        <button class="nav-btn" id="prevBtn" type="button" aria-label="Poprzedni slajd">←</button>
+        <span class="counter" id="counter">1 / 6</span>
+        <button class="nav-btn" id="nextBtn" type="button" aria-label="Następny slajd">→</button>
+        <button class="nav-btn" id="fsBtn" type="button" title="Pełny ekran (F)">⛶</button>
+      </div>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const total = slides.length;
+  const progressBar = document.getElementById('progressBar');
+  const counter = document.getElementById('counter');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  const fsBtn = document.getElementById('fsBtn');
+  const dotsEl = document.getElementById('dots');
+
+  let current = 0;
+
+  slides.forEach((_, idx) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'dot-btn' + (idx === 0 ? ' active' : '');
+    b.setAttribute('aria-label', 'Slajd ' + (idx + 1));
+    b.addEventListener('click', () => goTo(idx));
+    dotsEl.appendChild(b);
+  });
+  const dotBtns = Array.from(dotsEl.querySelectorAll('.dot-btn'));
+
+  function goTo(index, updateHash = true) {
+    current = Math.max(0, Math.min(total - 1, index));
+    slides.forEach((s, i) => s.classList.toggle('active', i === current));
+    dotBtns.forEach((d, i) => d.classList.toggle('active', i === current));
+    progressBar.style.width = (((current + 1) / total) * 100) + '%';
+    counter.textContent = (current + 1) + ' / ' + total;
+    prevBtn.disabled = current === 0;
+    nextBtn.disabled = current === total - 1;
+    if (updateHash) history.replaceState(null, '', '#' + (current + 1));
+  }
+
+  function readHash() {
+    const n = parseInt(location.hash.replace('#', ''), 10);
+    if (!Number.isNaN(n) && n >= 1 && n <= total) goTo(n - 1, false);
+  }
+
+  prevBtn.addEventListener('click', () => { prevBtn.blur(); goTo(current - 1); });
+  nextBtn.addEventListener('click', () => { nextBtn.blur(); goTo(current + 1); });
+  fsBtn.addEventListener('click', () => {
+    fsBtn.blur();
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+    else document.exitFullscreen?.();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); goTo(current + 1); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); goTo(current - 1); }
+    else if (e.key === 'Home') { e.preventDefault(); goTo(0); }
+    else if (e.key === 'End') { e.preventDefault(); goTo(total - 1); }
+    else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); fsBtn.click(); }
+  });
+
+  let touchStartX = null;
+  document.addEventListener('touchstart', (e) => { touchStartX = e.changedTouches[0].clientX; }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (touchStartX === null) return;
+    const dx = e.changedTouches[0].clientX - touchStartX;
+    if (Math.abs(dx) > 45) goTo(dx < 0 ? current + 1 : current - 1);
+    touchStartX = null;
+  }, { passive: true });
+
+  const pairedEls = Array.from(document.querySelectorAll('[data-pair]'));
+  function setPairHighlight(pair, on) {
+    pairedEls.forEach((el) => {
+      if (el.getAttribute('data-pair') === pair) el.classList.toggle('hl', on);
+    });
+  }
+  pairedEls.forEach((el) => {
+    const pair = el.getAttribute('data-pair');
+    el.addEventListener('mouseenter', () => setPairHighlight(pair, true));
+    el.addEventListener('mouseleave', () => setPairHighlight(pair, false));
+  });
+
+  window.addEventListener('hashchange', readHash);
+  readHash();
+})();
+</script>
+</body>
+</html>
